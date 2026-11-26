@@ -1,0 +1,12 @@
+target/
+node_modules/
+dist/
+build/
+*.class
+*.jar
+*.log
+.idea/
+.vscode/
+.DS_Store
+.env
+application-local.yml
