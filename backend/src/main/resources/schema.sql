@@ -1,0 +1,50 @@
+-- 第二周实测用简化表结构（对应第一周设计的 12 表核心部分）
+CREATE DATABASE IF NOT EXISTS exam_db DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE exam_db;
+
+CREATE TABLE IF NOT EXISTS question_category (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  name VARCHAR(64) NOT NULL,
+  deleted INT DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS question (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  category_id BIGINT,
+  content VARCHAR(500) NOT NULL,
+  type VARCHAR(16) NOT NULL,
+  answer VARCHAR(64),
+  score DECIMAL(6,2) DEFAULT 1.00,
+  deleted INT DEFAULT 0,
+  UNIQUE KEY uk_content (content(255))
+);
+
+CREATE TABLE IF NOT EXISTS paper (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  name VARCHAR(128) NOT NULL,
+  total_score DECIMAL(6,2) NOT NULL,
+  deleted INT DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS paper_question (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  paper_id BIGINT NOT NULL,
+  question_id BIGINT NOT NULL,
+  score_snapshot DECIMAL(6,2) NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS exam_record (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  paper_id BIGINT NOT NULL,
+  user_id BIGINT NOT NULL,
+  score DECIMAL(6,2),
+  submit_time DATETIME,
+  UNIQUE KEY uk_user_paper (user_id, paper_id)
+);
+
+CREATE TABLE IF NOT EXISTS sys_user (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  username VARCHAR(64) NOT NULL UNIQUE,
+  role VARCHAR(16) NOT NULL,
+  deleted INT DEFAULT 0
+);
