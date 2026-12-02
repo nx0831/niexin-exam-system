@@ -6,7 +6,7 @@
 - 构建：Apache Maven 3.9.9（阿里云镜像）
 - 框架：Spring Boot 3.2.5 + MyBatis-Plus 3.5.7（spring-boot3 starter）
 - 测试方式：JUnit 5 + @SpringBootTest，经 HikariCP 连接真实 MySQL 执行
-- 硬件：Windows x64 笔记本，本机虚拟机内 MySQL 容器
+- 硬件：Windows x64 笔记本（本机物理机）；MySQL 为宿主机上用 mysqld.exe 启动的独立实例（端口 3307，非容器、非虚拟机）
 
 ## 测试结果（mvn test）
 Tests run: 7 (ExamIntegrationTest) + 1 (PerfCompareTest) = 8
@@ -28,8 +28,9 @@ Failures: 0, Errors: 0, Skipped: 0
 - 提升：889ms（约90.5%）
 - 注：中途曾尝试"每200条分批循环insert"，实测1448ms反而更慢，说明简单分批≠批量，已被数据否决
 
-## 数据库实测记录数
-question=999+批量数据，paper=1，paper_question=20，exam_record=2
+## 数据库实测记录数（2026-12-02 复核时查询）
+question=7998，paper=2，paper_question=40，exam_record=4
+（多次运行测试累积；单次测试样本量见上表 TC03=1000 条、TC04=20 题、TC07=20 条）
 
 ## AI 输出错误记录（第二周至少2处）
 1. MyBatis-Plus 版本：AI 建议 mybatis-plus-boot-starter 3.5.5 配 Spring Boot 3.2，实测报
