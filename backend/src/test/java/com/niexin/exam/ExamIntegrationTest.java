@@ -58,7 +58,6 @@ public class ExamIntegrationTest {
             q.setAnswer("A"); q.setScore(new BigDecimal("1.00"));
             list.add(q);
         }
-        // 插入 2 条与库内重复题干，验证拦截
         list.get(0).setContent(questionService.getById(singleQuestionId).getContent());
         list.get(1).setContent(questionService.getById(singleQuestionId).getContent());
 
@@ -92,8 +91,8 @@ public class ExamIntegrationTest {
     @DisplayName("TC05 防重复开考")
     void tc05_noDuplicateExam() {
         Long userId = System.nanoTime() % 1000000;
-        Long rec = examService.start(paperId, userId);
-        assertNotNull(rec);
+        Long examId = examService.start(paperId, userId);
+        assertNotNull(examId);
         assertThrows(IllegalStateException.class, () -> examService.start(paperId, userId),
                 "同一考生同一试卷不可重复开考");
     }
@@ -102,21 +101,28 @@ public class ExamIntegrationTest {
     @DisplayName("TC06 自动判卷：BigDecimal 边界分数无浮点误差")
     void tc06_grade() {
         Long userId = System.nanoTime() % 1000000;
-        Long rec = examService.start(paperId, userId);
+        Long examId = examService.start(paperId, userId);
         Map<Long,String> answers = new HashMap<>();
-        // 全部答"A"，按题库答案比对
         for (PaperQuestion pq : paperService.questionsOf(paperId)) answers.put(pq.getQuestionId(), "A");
-        BigDecimal score = examService.grade(rec, answers);
+        BigDecimal score = examService.submit(examId, answers);
         assertNotNull(score);
-        assertEquals(0, score.scale() > 2 ? -1 : 0, "分数精度应可控");
+        ExamRecord rec = examService.getRecord(examService.getExam(examId).getId() == null ? 0 : findRecordId(examId));
+        assertTrue(score.scale() <= 2, "分数精度应≤2位小数");
         assertTrue(score.compareTo(BigDecimal.ZERO) >= 0);
+    }
+
+    private Long findRecordId(Long examId) {
+        // 通过 examId 查记录：借助分页结果定位
+        var page = examService.page(1, 10000);
+        for (ExamRecord r : page.getRecords()) if (examId.equals(r.getExamId())) return r.getId();
+        return 0L;
     }
 
     @Test @Order(7)
     @DisplayName("TC07 记录分页查询性能：1000条响应≤1秒")
     void tc07_queryPerf() {
         long t0 = System.currentTimeMillis();
-        List<ExamRecord> page = examService.page(1, 20);
+        var page = examService.page(1, 20);
         long cost = System.currentTimeMillis() - t0;
         System.out.println("[PERF] 分页查询(20条)耗时=" + cost + "ms");
         assertNotNull(page);

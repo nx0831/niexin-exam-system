@@ -54,11 +54,38 @@ public class PaperService {
         Paper paper = new Paper();
         paper.setName(name);
         paper.setTotalScore(total);
+        paper.setDeleted(0);
         paperMapper.insert(paper);
         for (PaperQuestion pq : picked) {
             pq.setPaperId(paper.getId());
             pqMapper.insert(pq);
         }
+        return paper;
+    }
+
+    /** 手工组卷：按指定题目列表生成试卷，总分由题目分值快照累加 */
+    @Transactional
+    public Paper manual(String name, List<Long> questionIds) {
+        if (questionIds == null || questionIds.isEmpty()) throw new IllegalArgumentException("题目列表不能为空");
+        BigDecimal total = BigDecimal.ZERO;
+        List<PaperQuestion> picked = new ArrayList<>();
+        Set<Long> used = new HashSet<>();
+        for (Long id : questionIds) {
+            if (!used.add(id)) continue; // 同卷去重
+            Question q = questionMapper.selectById(id);
+            if (q == null || Integer.valueOf(1).equals(q.getDeleted())) throw new IllegalArgumentException("题目不存在：" + id);
+            PaperQuestion pq = new PaperQuestion();
+            pq.setQuestionId(id);
+            pq.setScoreSnapshot(q.getScore() == null ? BigDecimal.ONE : q.getScore());
+            picked.add(pq);
+            total = total.add(pq.getScoreSnapshot());
+        }
+        Paper paper = new Paper();
+        paper.setName(name);
+        paper.setTotalScore(total);
+        paper.setDeleted(0);
+        paperMapper.insert(paper);
+        for (PaperQuestion pq : picked) { pq.setPaperId(paper.getId()); pqMapper.insert(pq); }
         return paper;
     }
 
