@@ -72,3 +72,11 @@ Tests run: 1   (PerfCompareTest)       Failures: 0, Errors: 0
 2. 批量插入优化：AI 建议"每 200 条一批循环 insert 即可加速"，实测 1448ms 比逐条 982ms 更慢。改为真正的多 VALUES 单条 SQL + 内存去重后降到 67ms。发现方式：性能对比测试秒表数据。
 3. mybatis log-impl：AI 给出 org.apache.ibatis.logging.nologging.NaiveLoggingImpl，实测 ClassNotFound，删除该配置项后正常。发现方式：测试启动 ClassNotFoundException。
 4. Redis 方案：AI 建议只用本地 ConcurrentHashMap 做令牌黑名单即可，不必接 Redis。否决：任务书明确要求缓存 Redis，只写内存不符合技术栈。改为 Redis 优先、内存兜底，并在测试后从 redis-cli 查到真实 key。发现方式：对照任务书第四节 + redis-cli 验证。
+
+## 补测：第一周承诺兑现核对（2026-12-03 15:20）
+- 接口 43 个（第一周预计 36），全部在 ExamController 中按六组归类，Knife4j `/doc.html` 返回 HTTP 200。
+- 新增接口 HTTP 实测：`/api/questions`、`/api/categories`、`/api/papers`、`/api/papers/1`、`/api/stats/count`、`/api/stats/records`、`/api/exams/page` 均返回 200；`/api/auth/me` 不带的令牌返回 401（鉴权生效）。
+- AI 出题草稿入口 `/api/questions/ai-draft` 已实现：本地模板生成草稿、不直接入库、需人工确认。
+- 14 张表全部在 schema.sql 中（第一周 12 张核心表 + token_blacklist + wrong_question）。
+- 第一周定稿与记录册第二章的第一章、封面 XML 文本逐字一致，未改动已提交内容。
+- 最新提交 `1d4d0a0`，本地与远程哈希一致。
