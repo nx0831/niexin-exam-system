@@ -79,4 +79,4 @@ Tests run: 1   (PerfCompareTest)       Failures: 0, Errors: 0
 - AI 出题草稿入口 `/api/questions/ai-draft` 已实现：本地模板生成草稿、不直接入库、需人工确认。
 - 14 张表全部在 schema.sql 中（第一周 12 张核心表 + token_blacklist + wrong_question）。
 - 第一周定稿与记录册第二章的第一章、封面 XML 文本逐字一致，未改动已提交内容。
-- 最新提交 `1d4d0a0`，本地与远程哈希一致。
+- 功能实现提交 `7cd5293`，后续仅文档微调；提交历史连续，本地与远程一致。
