@@ -7,39 +7,61 @@ import com.niexin.exam.entity.Question;
 import com.niexin.exam.mapper.PaperMapper;
 import com.niexin.exam.mapper.PaperQuestionMapper;
 import com.niexin.exam.mapper.QuestionMapper;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
+/**
+ * 试卷管理业务类。
+ * 支持手工组卷和按比例随机组卷，并保证同一份试卷里不出现重复题目。
+ */
 @Service
 public class PaperService {
-    private final PaperMapper paperMapper;
-    private final QuestionMapper questionMapper;
-    private final PaperQuestionMapper pqMapper;
 
-    public PaperService(PaperMapper p, QuestionMapper q, PaperQuestionMapper pq) {
-        this.paperMapper = p; this.questionMapper = q; this.pqMapper = pq;
-    }
+    @Autowired
+    private PaperMapper paperMapper;
 
-    /** 按比例随机抽题：无重复、总分校验偏差为 0 */
+    @Autowired
+    private QuestionMapper questionMapper;
+
+    @Autowired
+    private PaperQuestionMapper pqMapper;
+
+    /**
+     * 按比例随机组卷。
+     * typeCount 里 key 是题型，value 是要抽的题数，比如 SINGLE -> 10。
+     */
     @Transactional
     public Paper generate(String name, Map<String, Integer> typeCount) {
         List<PaperQuestion> picked = new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO;
         Set<Long> used = new HashSet<>();
 
-        for (Map.Entry<String, Integer> e : typeCount.entrySet()) {
-            String type = e.getKey();
-            int n = e.getValue();
-            List<Question> pool = questionMapper.selectList(new LambdaQueryWrapper<Question>()
-                    .eq(Question::getType, type).eq(Question::getDeleted, 0));
+        for (Map.Entry<String, Integer> entry : typeCount.entrySet()) {
+            String type = entry.getKey();
+            int need = entry.getValue();
+            // 先查这个题型下的所有题目，再打乱顺序随机抽
+            LambdaQueryWrapper<Question> wrapper = new LambdaQueryWrapper<>();
+            wrapper.eq(Question::getType, type).eq(Question::getDeleted, 0);
+            List<Question> pool = questionMapper.selectList(wrapper);
             Collections.shuffle(pool);
+
             int taken = 0;
             for (Question q : pool) {
-                if (taken >= n) break;
-                if (used.contains(q.getId())) continue;
+                if (taken >= need) {
+                    break;
+                }
+                if (used.contains(q.getId())) {
+                    continue; // 同一份卷子不重复出题
+                }
                 used.add(q.getId());
                 PaperQuestion pq = new PaperQuestion();
                 pq.setQuestionId(q.getId());
@@ -48,7 +70,9 @@ public class PaperService {
                 total = total.add(pq.getScoreSnapshot());
                 taken++;
             }
-            if (taken < n) throw new IllegalStateException("题库不足：" + type + " 需要 " + n + " 实际 " + taken);
+            if (taken < need) {
+                throw new IllegalStateException("题库不足：" + type + " 需要 " + need + " 实际 " + taken);
+            }
         }
 
         Paper paper = new Paper();
@@ -56,6 +80,7 @@ public class PaperService {
         paper.setTotalScore(total);
         paper.setDeleted(0);
         paperMapper.insert(paper);
+
         for (PaperQuestion pq : picked) {
             pq.setPaperId(paper.getId());
             pqMapper.insert(pq);
@@ -63,43 +88,67 @@ public class PaperService {
         return paper;
     }
 
-    /** 手工组卷：按指定题目列表生成试卷，总分由题目分值快照累加 */
+    /**
+     * 手工组卷：按传入的题目 id 列表生成试卷。
+     */
     @Transactional
     public Paper manual(String name, List<Long> questionIds) {
-        if (questionIds == null || questionIds.isEmpty()) throw new IllegalArgumentException("题目列表不能为空");
+        if (questionIds == null || questionIds.isEmpty()) {
+            throw new IllegalArgumentException("题目列表不能为空");
+        }
         BigDecimal total = BigDecimal.ZERO;
         List<PaperQuestion> picked = new ArrayList<>();
         Set<Long> used = new HashSet<>();
+
         for (Long id : questionIds) {
-            if (!used.add(id)) continue; // 同卷去重
+            if (!used.add(id)) {
+                continue; // 去重
+            }
             Question q = questionMapper.selectById(id);
-            if (q == null || Integer.valueOf(1).equals(q.getDeleted())) throw new IllegalArgumentException("题目不存在：" + id);
+            if (q == null || Integer.valueOf(1).equals(q.getDeleted())) {
+                throw new IllegalArgumentException("题目不存在：" + id);
+            }
             PaperQuestion pq = new PaperQuestion();
             pq.setQuestionId(id);
             pq.setScoreSnapshot(q.getScore() == null ? BigDecimal.ONE : q.getScore());
             picked.add(pq);
             total = total.add(pq.getScoreSnapshot());
         }
+
         Paper paper = new Paper();
         paper.setName(name);
         paper.setTotalScore(total);
         paper.setDeleted(0);
         paperMapper.insert(paper);
-        for (PaperQuestion pq : picked) { pq.setPaperId(paper.getId()); pqMapper.insert(pq); }
+
+        for (PaperQuestion pq : picked) {
+            pq.setPaperId(paper.getId());
+            pqMapper.insert(pq);
+        }
         return paper;
     }
 
-    /** 校验试卷总分与设定值偏差为 0 */
+    /**
+     * 校验试卷总分。把分值快照累加后与设定值比较，偏差必须为 0。
+     */
     public boolean verifyTotalScore(Long paperId, BigDecimal expected) {
-        List<PaperQuestion> list = pqMapper.selectList(new LambdaQueryWrapper<PaperQuestion>()
-                .eq(PaperQuestion::getPaperId, paperId));
-        BigDecimal sum = list.stream().map(PaperQuestion::getScoreSnapshot)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        LambdaQueryWrapper<PaperQuestion> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(PaperQuestion::getPaperId, paperId);
+        List<PaperQuestion> list = pqMapper.selectList(wrapper);
+
+        BigDecimal sum = BigDecimal.ZERO;
+        for (PaperQuestion pq : list) {
+            sum = sum.add(pq.getScoreSnapshot());
+        }
         return sum.compareTo(expected) == 0;
     }
 
+    /**
+     * 查询某份试卷包含的所有题目。
+     */
     public List<PaperQuestion> questionsOf(Long paperId) {
-        return pqMapper.selectList(new LambdaQueryWrapper<PaperQuestion>()
-                .eq(PaperQuestion::getPaperId, paperId));
+        LambdaQueryWrapper<PaperQuestion> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(PaperQuestion::getPaperId, paperId);
+        return pqMapper.selectList(wrapper);
     }
 }
