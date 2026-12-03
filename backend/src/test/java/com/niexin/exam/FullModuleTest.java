@@ -1,5 +1,6 @@
 package com.niexin.exam;
 
+import com.niexin.exam.common.RedisSupport;
 import com.niexin.exam.entity.*;
 import com.niexin.exam.service.*;
 import org.junit.jupiter.api.*;
@@ -24,6 +25,7 @@ public class FullModuleTest {
     @Autowired AuthService authService;
     @Autowired StatService statService;
     @Autowired com.niexin.exam.mapper.ExamMapper examMapper;
+    @Autowired RedisSupport redisSupport;
 
     private static Long paperId;
     private static Long subjectiveQid;
@@ -125,6 +127,8 @@ public class FullModuleTest {
         assertNotNull(rec, "提交应生成考试记录");
         assertEquals(score, rec.getScore());
         assertFalse(examService.answersOf(rec.getId()).isEmpty(), "应保存作答明细");
+        // 增强功能：这道题原答案已改成 B，这里答 A，应进入错题本
+        assertFalse(examService.wrongBook(uid).isEmpty(), "答错题目应写入错题本");
     }
 
     @Test @Order(6) @DisplayName("M6 主观题按规则评分 + BigDecimal 精度")
@@ -163,6 +167,7 @@ public class FullModuleTest {
         assertDoesNotThrow(() -> authService.requireRole(teacherToken, "teacher", "admin"));
         authService.invalidate(teacherToken);
         assertTrue(authService.isInvalid(teacherToken));
+        assertTrue(redisSupport.exists("exam:blacklist:" + teacherToken), "令牌失效应写入 Redis 黑名单");
         assertThrows(com.niexin.exam.common.ApiException.class,
                 () -> authService.requireRole(teacherToken, "teacher"), "失效令牌须拒绝");
     }

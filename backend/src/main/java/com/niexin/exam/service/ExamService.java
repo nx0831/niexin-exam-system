@@ -8,12 +8,14 @@ import com.niexin.exam.entity.ExamRecord;
 import com.niexin.exam.entity.Paper;
 import com.niexin.exam.entity.PaperQuestion;
 import com.niexin.exam.entity.Question;
+import com.niexin.exam.entity.WrongQuestion;
 import com.niexin.exam.mapper.ExamAnswerMapper;
 import com.niexin.exam.mapper.ExamMapper;
 import com.niexin.exam.mapper.ExamRecordMapper;
 import com.niexin.exam.mapper.PaperMapper;
 import com.niexin.exam.mapper.PaperQuestionMapper;
 import com.niexin.exam.mapper.QuestionMapper;
+import com.niexin.exam.mapper.WrongQuestionMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,6 +52,9 @@ public class ExamService {
 
     @Autowired
     private PaperMapper paperMapper;
+
+    @Autowired
+    private WrongQuestionMapper wrongQuestionMapper;
 
     /**
      * 开始考试。
@@ -125,7 +130,34 @@ public class ExamService {
             answer.setScore(item.getScore());
             answerMapper.insert(answer);
         }
+
+        // 错题本：把答错的题目记下来，方便后续复习
+        saveWrongQuestions(exam, result.getDetails());
         return result.getTotal();
+    }
+
+    /**
+     * 把本次答错的题目写入错题本。
+     * 主观题按规则得分，只要没拿满分也算错题，后面可以针对性复习。
+     */
+    private void saveWrongQuestions(Exam exam, List<AnswerScore> details) {
+        for (AnswerScore item : details) {
+            if (item.getScore() == null || item.getScore().compareTo(BigDecimal.ZERO) > 0) {
+                continue;
+            }
+            Question question = questionMapper.selectById(item.getQuestionId());
+            if (question == null) {
+                continue;
+            }
+            WrongQuestion wrong = new WrongQuestion();
+            wrong.setUserId(exam.getUserId());
+            wrong.setPaperId(exam.getPaperId());
+            wrong.setQuestionId(item.getQuestionId());
+            wrong.setAnswer(item.getAnswer());
+            wrong.setCorrectAnswer(question.getAnswer());
+            wrong.setWrongTime(LocalDateTime.now());
+            wrongQuestionMapper.insert(wrong);
+        }
     }
 
     /**
@@ -247,6 +279,16 @@ public class ExamService {
      */
     public Page<ExamRecord> page(int current, int size) {
         return recordMapper.selectPage(new Page<>(current, size), null);
+    }
+
+    /**
+     * 查询某个考生的错题本，按答错时间倒序。
+     */
+    public List<WrongQuestion> wrongBook(Long userId) {
+        LambdaQueryWrapper<WrongQuestion> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(WrongQuestion::getUserId, userId)
+                .orderByDesc(WrongQuestion::getWrongTime);
+        return wrongQuestionMapper.selectList(wrapper);
     }
 
     /**

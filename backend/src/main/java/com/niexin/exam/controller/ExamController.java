@@ -3,10 +3,14 @@ package com.niexin.exam.controller;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.niexin.exam.config.MinioService;
 import com.niexin.exam.entity.Category;
+import com.niexin.exam.entity.Exam;
+import com.niexin.exam.entity.ExamAnswer;
 import com.niexin.exam.entity.ExamRecord;
 import com.niexin.exam.entity.FileObject;
 import com.niexin.exam.entity.Paper;
+import com.niexin.exam.entity.PaperQuestion;
 import com.niexin.exam.entity.Question;
+import com.niexin.exam.entity.WrongQuestion;
 import com.niexin.exam.service.AuthService;
 import com.niexin.exam.service.ExamService;
 import com.niexin.exam.service.PaperService;
@@ -92,11 +96,19 @@ public class ExamController {
         return "教师接口访问成功";
     }
 
+    @Operation(summary = "解析当前令牌，查看登录用户")
+    @GetMapping("/auth/me")
+    public Map<String, Object> me(@RequestHeader(value = "Authorization", required = false) String token) {
+        return authService.parse(token);
+    }
+
     // ---------------- 题目管理 ----------------
 
     @Operation(summary = "新增题目")
     @PostMapping("/questions")
-    public Long addQuestion(@RequestBody Question question) {
+    public Long addQuestion(@RequestHeader(value = "Authorization", required = false) String token,
+                            @RequestBody Question question) {
+        authService.requireRole(token, "teacher", "admin");
         return questionService.add(question);
     }
 
@@ -113,27 +125,59 @@ public class ExamController {
         return questionService.page(current, size);
     }
 
+    @Operation(summary = "按 id 查询题目")
+    @GetMapping("/questions/{id}")
+    public Question getQuestion(@PathVariable Long id) {
+        return questionService.getById(id);
+    }
+
+    @Operation(summary = "按题型和分类筛选题目")
+    @GetMapping("/questions/query")
+    public List<Question> queryQuestions(@RequestParam(required = false) String type,
+                                         @RequestParam(required = false) Long categoryId) {
+        return questionService.query(type, categoryId);
+    }
+
+    @Operation(summary = "AI 辅助生成题目草稿，不直接入库（增强项）")
+    @PostMapping("/questions/ai-draft")
+    public List<Question> aiDraft(@RequestHeader(value = "Authorization", required = false) String token,
+                                  @RequestParam(required = false) String type,
+                                  @RequestParam(required = false) String keyword,
+                                  @RequestParam(defaultValue = "5") int count) {
+        authService.requireRole(token, "teacher", "admin");
+        return questionService.aiDraft(type, keyword, count);
+    }
+
     @Operation(summary = "修改题目")
     @PutMapping("/questions/{id}")
-    public void updateQuestion(@PathVariable Long id, @RequestBody Question question) {
+    public void updateQuestion(@RequestHeader(value = "Authorization", required = false) String token,
+                               @PathVariable Long id, @RequestBody Question question) {
+        authService.requireRole(token, "teacher", "admin");
         questionService.update(id, question);
     }
 
     @Operation(summary = "删除题目，逻辑删除")
     @DeleteMapping("/questions/{id}")
-    public void deleteQuestion(@PathVariable Long id) {
+    public void deleteQuestion(@RequestHeader(value = "Authorization", required = false) String token,
+                               @PathVariable Long id) {
+        authService.requireRole(token, "teacher", "admin");
         questionService.delete(id);
     }
 
     @Operation(summary = "Excel 批量导入题目")
     @PostMapping("/questions/import")
-    public QuestionService.ImportResult importExcel(@RequestParam("file") MultipartFile file) throws Exception {
+    public QuestionService.ImportResult importExcel(
+            @RequestHeader(value = "Authorization", required = false) String token,
+            @RequestParam("file") MultipartFile file) throws Exception {
+        authService.requireRole(token, "teacher", "admin");
         return questionService.importExcel(file);
     }
 
     @Operation(summary = "新增分类")
     @PostMapping("/categories")
-    public Long addCategory(@RequestParam String name) {
+    public Long addCategory(@RequestHeader(value = "Authorization", required = false) String token,
+                            @RequestParam String name) {
+        authService.requireRole(token, "teacher", "admin");
         return questionService.addCategory(name);
     }
 
@@ -143,19 +187,45 @@ public class ExamController {
         return questionService.listCategories();
     }
 
+    @Operation(summary = "按 id 查询分类")
+    @GetMapping("/categories/{id}")
+    public Category getCategory(@PathVariable Long id) {
+        return questionService.getCategory(id);
+    }
+
+    @Operation(summary = "修改分类名称")
+    @PutMapping("/categories/{id}")
+    public void renameCategory(@RequestHeader(value = "Authorization", required = false) String token,
+                               @PathVariable Long id, @RequestParam String name) {
+        authService.requireRole(token, "teacher", "admin");
+        questionService.renameCategory(id, name);
+    }
+
+    @Operation(summary = "删除分类")
+    @DeleteMapping("/categories/{id}")
+    public void deleteCategory(@RequestHeader(value = "Authorization", required = false) String token,
+                               @PathVariable Long id) {
+        authService.requireRole(token, "teacher", "admin");
+        questionService.deleteCategory(id);
+    }
+
     // ---------------- 试卷管理 ----------------
 
     @Operation(summary = "按比例随机组卷")
     @PostMapping("/papers/generate")
-    public Paper generatePaper(@RequestParam String name,
+    public Paper generatePaper(@RequestHeader(value = "Authorization", required = false) String token,
+                               @RequestParam String name,
                                @RequestBody Map<String, Integer> typeCount) {
+        authService.requireRole(token, "teacher", "admin");
         return paperService.generate(name, typeCount);
     }
 
     @Operation(summary = "手工组卷，按指定题目生成")
     @PostMapping("/papers/manual")
-    public Paper manualPaper(@RequestParam String name,
+    public Paper manualPaper(@RequestHeader(value = "Authorization", required = false) String token,
+                             @RequestParam String name,
                              @RequestBody List<Long> questionIds) {
+        authService.requireRole(token, "teacher", "admin");
         return paperService.manual(name, questionIds);
     }
 
@@ -165,23 +235,54 @@ public class ExamController {
         return paperService.verifyTotalScore(id, expected);
     }
 
+    @Operation(summary = "按 id 查询试卷")
+    @GetMapping("/papers/{id}")
+    public Paper getPaper(@PathVariable Long id) {
+        return paperService.getById(id);
+    }
+
+    @Operation(summary = "试卷列表")
+    @GetMapping("/papers")
+    public List<Paper> listPapers() {
+        return paperService.listAll();
+    }
+
+    @Operation(summary = "查询试卷包含的题目")
+    @GetMapping("/papers/{id}/questions")
+    public List<PaperQuestion> paperQuestions(@PathVariable Long id) {
+        return paperService.questionsOf(id);
+    }
+
+    @Operation(summary = "删除试卷")
+    @DeleteMapping("/papers/{id}")
+    public void deletePaper(@RequestHeader(value = "Authorization", required = false) String token,
+                            @PathVariable Long id) {
+        authService.requireRole(token, "teacher", "admin");
+        paperService.delete(id);
+    }
+
     // ---------------- 考试与作答 ----------------
 
     @Operation(summary = "开始考试")
     @PostMapping("/exams/start")
-    public Long start(@RequestParam Long paperId, @RequestParam Long userId) {
+    public Long start(@RequestHeader(value = "Authorization", required = false) String token,
+                      @RequestParam Long paperId, @RequestParam Long userId) {
+        authService.requireRole(token, "student", "teacher", "admin");
         return examService.start(paperId, userId);
     }
 
     @Operation(summary = "提交作答，含超时处理")
     @PostMapping("/exams/{id}/submit")
-    public BigDecimal submit(@PathVariable Long id, @RequestBody Map<Long, String> answers) {
+    public BigDecimal submit(@RequestHeader(value = "Authorization", required = false) String token,
+                             @PathVariable Long id, @RequestBody Map<Long, String> answers) {
+        authService.requireRole(token, "student", "teacher", "admin");
         return examService.submit(id, answers);
     }
 
     @Operation(summary = "扫描处理超时考试")
     @PostMapping("/exams/timeout")
-    public int handleTimeout() {
+    public int handleTimeout(@RequestHeader(value = "Authorization", required = false) String token) {
+        authService.requireRole(token, "teacher", "admin");
         return examService.handleTimeout();
     }
 
@@ -192,6 +293,36 @@ public class ExamController {
         return examService.page(current, size);
     }
 
+    @Operation(summary = "按 id 查询考试")
+    @GetMapping("/exams/{id}")
+    public Exam getExam(@PathVariable Long id) {
+        return examService.getExam(id);
+    }
+
+    @Operation(summary = "按 id 查询考试记录")
+    @GetMapping("/exams/records/{id}")
+    public ExamRecord getRecord(@PathVariable Long id) {
+        return examService.getRecord(id);
+    }
+
+    @Operation(summary = "查询某次考试的作答明细")
+    @GetMapping("/exams/records/{id}/answers")
+    public List<ExamAnswer> answersOf(@PathVariable Long id) {
+        return examService.answersOf(id);
+    }
+
+    @Operation(summary = "手动触发判卷，供补判使用")
+    @PostMapping("/exams/{id}/grade")
+    public BigDecimal grade(@PathVariable Long id, @RequestBody Map<Long, String> answers) {
+        return examService.grade(id, answers);
+    }
+
+    @Operation(summary = "查询我的错题本（增强功能）")
+    @GetMapping("/wrong-questions")
+    public List<WrongQuestion> wrongQuestions(@RequestParam Long userId) {
+        return examService.wrongBook(userId);
+    }
+
     // ---------------- 记录统计与导出 ----------------
 
     @Operation(summary = "按考试聚合统计")
@@ -200,9 +331,36 @@ public class ExamController {
         return statService.aggregate(paperId);
     }
 
+    @Operation(summary = "查询全部考试记录明细")
+    @GetMapping("/stats/records")
+    public List<ExamRecord> statRecords() {
+        return statService.listAll();
+    }
+
+    @Operation(summary = "按考生查询考试记录")
+    @GetMapping("/stats/records/user")
+    public List<ExamRecord> recordsByUser(@RequestParam Long userId) {
+        return statService.listByUser(userId);
+    }
+
+    @Operation(summary = "分页查询考试记录明细")
+    @GetMapping("/stats/records/page")
+    public Page<ExamRecord> recordsPage(@RequestParam(defaultValue = "1") int current,
+                                        @RequestParam(defaultValue = "10") int size) {
+        return statService.pageRecords(current, size);
+    }
+
+    @Operation(summary = "统计考试记录总数")
+    @GetMapping("/stats/count")
+    public long statCount() {
+        return statService.count();
+    }
+
     @Operation(summary = "成绩导出 Excel")
     @GetMapping("/stats/export")
-    public void export(@RequestParam(required = false) Long paperId, HttpServletResponse resp) throws Exception {
+    public void export(@RequestHeader(value = "Authorization", required = false) String token,
+                       @RequestParam(required = false) Long paperId, HttpServletResponse resp) throws Exception {
+        authService.requireRole(token, "teacher", "admin");
         byte[] data = statService.exportExcel(paperId);
         resp.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         String fileName = URLEncoder.encode("成绩导出.xlsx", StandardCharsets.UTF_8);
@@ -215,7 +373,9 @@ public class ExamController {
 
     @Operation(summary = "上传附件到 MinIO")
     @PostMapping("/files/upload")
-    public String upload(@RequestParam("file") MultipartFile file) throws Exception {
+    public String upload(@RequestHeader(value = "Authorization", required = false) String token,
+                         @RequestParam("file") MultipartFile file) throws Exception {
+        authService.requireRole(token, "teacher", "admin");
         return minioService.upload(file);
     }
 

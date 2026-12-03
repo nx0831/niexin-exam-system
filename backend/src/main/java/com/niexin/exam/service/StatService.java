@@ -1,6 +1,7 @@
 package com.niexin.exam.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.niexin.exam.entity.ExamRecord;
 import com.niexin.exam.mapper.ExamRecordMapper;
 import org.apache.poi.ss.usermodel.Cell;
@@ -87,6 +88,42 @@ public class StatService {
             result.add(new StatRow(entry.getKey(), count, avg, max, min, passRate));
         }
         return result;
+    }
+
+    /**
+     * 查询全部考试记录，供记录统计接口列出明细。
+     */
+    public List<ExamRecord> listAll() {
+        LambdaQueryWrapper<ExamRecord> wrapper = new LambdaQueryWrapper<>();
+        wrapper.orderByDesc(ExamRecord::getSubmitTime);
+        return mapper.selectList(wrapper);
+    }
+
+    /**
+     * 按考生查询考试记录。
+     */
+    public List<ExamRecord> listByUser(Long userId) {
+        LambdaQueryWrapper<ExamRecord> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(ExamRecord::getUserId, userId);
+        wrapper.orderByDesc(ExamRecord::getSubmitTime);
+        return mapper.selectList(wrapper);
+    }
+
+    /**
+     * 分页查询考试记录。
+     */
+    public Page<ExamRecord> pageRecords(int current, int size) {
+        LambdaQueryWrapper<ExamRecord> wrapper = new LambdaQueryWrapper<>();
+        wrapper.orderByDesc(ExamRecord::getSubmitTime);
+        return mapper.selectPage(new Page<>(current, size), wrapper);
+    }
+
+    /**
+     * 统计考试记录总数。
+     */
+    public long count() {
+        Long n = mapper.selectCount(null);
+        return n == null ? 0L : n;
     }
 
     /**

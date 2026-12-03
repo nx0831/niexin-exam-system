@@ -2,6 +2,9 @@ package com.niexin.exam.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.niexin.exam.common.RedisSupport;
 import com.niexin.exam.entity.Category;
 import com.niexin.exam.entity.Question;
 import com.niexin.exam.mapper.BatchInsertMapper;
@@ -40,6 +43,15 @@ public class QuestionService {
     @Autowired
     private BatchInsertMapper batchMapper;
 
+    @Autowired
+    private RedisSupport redisSupport;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    /** 分类列表缓存键，分类有变更时主动删掉 */
+    private static final String CATEGORY_CACHE_KEY = "exam:cache:categories";
+
     /**
      * 新增分类。同名分类不允许重复添加。
      */
@@ -58,16 +70,36 @@ public class QuestionService {
         category.setName(name);
         category.setDeleted(0);
         categoryMapper.insert(category);
+        redisSupport.delete(CATEGORY_CACHE_KEY);
         return category.getId();
     }
 
     /**
      * 查询所有未删除的分类。
+     * 分类变化不频繁，按任务书要求用 Redis 缓存，减少重复查询。
      */
     public List<Category> listCategories() {
+        String cached = redisSupport.get(CATEGORY_CACHE_KEY);
+        if (cached != null && !cached.isBlank()) {
+            try {
+                List<Category> list = objectMapper.readValue(cached, new TypeReference<List<Category>>() {
+                });
+                if (list != null) {
+                    return list;
+                }
+            } catch (Exception ignored) {
+                // 缓存内容坏了就重新查库
+            }
+        }
         LambdaQueryWrapper<Category> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(Category::getDeleted, 0);
-        return categoryMapper.selectList(wrapper);
+        List<Category> list = categoryMapper.selectList(wrapper);
+        try {
+            redisSupport.set(CATEGORY_CACHE_KEY, objectMapper.writeValueAsString(list), 300);
+        } catch (Exception ignored) {
+            // 序列化失败不影响主流程
+        }
+        return list;
     }
 
     /**
@@ -81,6 +113,7 @@ public class QuestionService {
         }
         category.setName(name);
         categoryMapper.updateById(category);
+        redisSupport.delete(CATEGORY_CACHE_KEY);
     }
 
     /**
@@ -94,6 +127,7 @@ public class QuestionService {
         }
         category.setDeleted(1);
         categoryMapper.updateById(category);
+        redisSupport.delete(CATEGORY_CACHE_KEY);
     }
 
     /**
@@ -304,6 +338,42 @@ public class QuestionService {
         if (question.getType() == null || question.getType().isBlank()) {
             throw new IllegalArgumentException("题型不能为空");
         }
+    }
+
+    /**
+     * 按 id 查询分类，给分类详情接口用。
+     */
+    public Category getCategory(Long id) {
+        return categoryMapper.selectById(id);
+    }
+
+    /**
+     * AI 辅助出题草稿（增强项）。
+     * 第一周定的是不接付费 SDK，所以这里在本地用模板生成草稿，
+     * 只返回不入库，老师确认后再走新增题目接口，避免草稿直接污染题库。
+     */
+    public List<Question> aiDraft(String type, String keyword, int count) {
+        if (count <= 0 || count > 20) {
+            throw new IllegalArgumentException("一次生成数量建议在 1 到 20 之间");
+        }
+        String key = keyword == null || keyword.isBlank() ? "Java 基础" : keyword.trim();
+        String questionType = type == null || type.isBlank() ? "SINGLE" : type;
+        String[] templates = {
+                "关于%s，下面说法正确的是？",
+                "下列关于%s的描述，错误的是？",
+                "%s的主要特点不包括下面哪一项？"
+        };
+        List<Question> drafts = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            Question q = new Question();
+            q.setType(questionType);
+            q.setContent(String.format(templates[i % templates.length], key) + "（草稿" + (i + 1) + "）");
+            q.setAnswer("A");
+            q.setScore(BigDecimal.ONE);
+            q.setDeleted(0);
+            drafts.add(q);
+        }
+        return drafts;
     }
 
     /**

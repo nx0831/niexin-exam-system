@@ -7,7 +7,12 @@ spring:
     password: ${EXAM_DB_PASSWORD:}
     driver-class-name: com.mysql.cj.jdbc.Driver
   cache:
-    type: simple
+    type: redis
+  data:
+    redis:
+      host: ${EXAM_REDIS_HOST:127.0.0.1}
+      port: ${EXAM_REDIS_PORT:6379}
+      timeout: 2s
   servlet:
     multipart:
       max-file-size: 20MB
@@ -32,8 +37,8 @@ exam:
 
 minio:
   endpoint: ${EXAM_MINIO_ENDPOINT:http://127.0.0.1:9000}
-  access-key: ${EXAM_MINIO_AK:minioadmin}
-  secret-key: ${EXAM_MINIO_SK:minioadmin}
+  access-key: ${EXAM_MINIO_AK:NOT_CONFIGURED}
+  secret-key: ${EXAM_MINIO_SK:NOT_CONFIGURED}
   bucket: exam-files
 
 springdoc:

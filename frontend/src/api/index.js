@@ -27,3 +27,6 @@ export const statApi = {
   aggregate: paperId => http.get('/stats/aggregate', { params: { paperId } }),
   exportUrl: '/api/stats/export'
 }
+export const wrongApi = {
+  list: userId => http.get('/wrong-questions', { params: { userId } })
+}

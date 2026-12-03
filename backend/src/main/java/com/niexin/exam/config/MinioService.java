@@ -32,8 +32,8 @@ public class MinioService {
 
     public MinioService(FileObjectMapper mapper,
                         @Value("${minio.endpoint:http://127.0.0.1:9000}") String endpoint,
-                        @Value("${minio.access-key:minioadmin}") String accessKey,
-                        @Value("${minio.secret-key:minioadmin}") String secretKey,
+                        @Value("${minio.access-key:NOT_CONFIGURED}") String accessKey,
+                        @Value("${minio.secret-key:NOT_CONFIGURED}") String secretKey,
                         @Value("${minio.bucket:exam-files}") String bucket) {
         this.mapper = mapper;
         this.bucket = bucket;

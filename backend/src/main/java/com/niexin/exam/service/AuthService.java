@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.niexin.exam.common.ApiException;
 import com.niexin.exam.common.JwtUtil;
 import com.niexin.exam.common.PasswordUtil;
+import com.niexin.exam.common.RedisSupport;
 import com.niexin.exam.entity.SysUser;
 import com.niexin.exam.entity.TokenBlacklist;
 import com.niexin.exam.mapper.SysUserMapper;
@@ -33,6 +34,9 @@ public class AuthService {
 
     @Autowired
     private JwtUtil jwt;
+
+    @Autowired
+    private RedisSupport redisSupport;
 
     /**
      * 注册用户。密码加盐后取哈希存库，数据库里不保存明文密码。
@@ -94,6 +98,12 @@ public class AuthService {
      */
     @Transactional
     public void invalidate(String token) {
+        if (token == null || token.isBlank()) {
+            return;
+        }
+        // Redis 里放一份，鉴权时第一个请求就能拦住；数据库里也留一份审计记录
+        redisSupport.set("exam:blacklist:" + token, "1", 86400);
+
         TokenBlacklist item = new TokenBlacklist();
         item.setToken(token);
         item.setCreatedAt(LocalDateTime.now());
@@ -106,11 +116,24 @@ public class AuthService {
 
     /**
      * 判断令牌是否在黑名单里。
+     * 先查 Redis，没命中再查数据库，数据库命中后回填 Redis。
      */
     public boolean isInvalid(String token) {
+        if (token == null || token.isBlank()) {
+            return false;
+        }
+        String key = "exam:blacklist:" + token;
+        if (redisSupport.exists(key)) {
+            return true;
+        }
         LambdaQueryWrapper<TokenBlacklist> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(TokenBlacklist::getToken, token);
-        return blacklistMapper.selectCount(wrapper) > 0;
+        Long count = blacklistMapper.selectCount(wrapper);
+        if (count != null && count > 0) {
+            redisSupport.set(key, "1", 86400);
+            return true;
+        }
+        return false;
     }
 
     /**

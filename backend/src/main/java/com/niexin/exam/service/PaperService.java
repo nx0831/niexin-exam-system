@@ -151,4 +151,33 @@ public class PaperService {
         wrapper.eq(PaperQuestion::getPaperId, paperId);
         return pqMapper.selectList(wrapper);
     }
+
+    /**
+     * 按 id 查询试卷。
+     */
+    public Paper getById(Long id) {
+        return paperMapper.selectById(id);
+    }
+
+    /**
+     * 查询所有未删除的试卷。
+     */
+    public List<Paper> listAll() {
+        LambdaQueryWrapper<Paper> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(Paper::getDeleted, 0);
+        return paperMapper.selectList(wrapper);
+    }
+
+    /**
+     * 删除试卷，逻辑删除。
+     */
+    @Transactional
+    public void delete(Long id) {
+        Paper paper = paperMapper.selectById(id);
+        if (paper == null) {
+            return;
+        }
+        paper.setDeleted(1);
+        paperMapper.updateById(paper);
+    }
 }
